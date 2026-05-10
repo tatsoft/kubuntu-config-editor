@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.ui_components import FileButtonPanel
+from src.ui_components import FileButtonPanel, Theme, ThemeManager
 
 CONFIG_EXTENSIONS = {".conf", ".cfg", ".ini", ".rc", ".desktop", ".list"}
 CONFIG_NAME_PATTERNS = (
@@ -444,6 +444,16 @@ class MainWindow(QMainWindow):
         toolbar.addSeparator()
         toolbar.addAction(act_search_file)
         toolbar.addAction(act_search_key)
+        toolbar.addSeparator()
+        
+        # Theme selector
+        theme_label = QLabel("Theme:")
+        self.theme_combo = QComboBox()
+        self.theme_combo.addItems(["Auto", "Light", "Dark"])
+        self.theme_combo.setCurrentIndex(0)  # Default to Auto
+        self.theme_combo.currentIndexChanged.connect(self._on_theme_changed)
+        toolbar.addWidget(theme_label)
+        toolbar.addWidget(self.theme_combo)
 
         central = QWidget()
         outer = QVBoxLayout(central)
@@ -490,7 +500,7 @@ class MainWindow(QMainWindow):
         splitter = QSplitter()
         outer.addWidget(splitter, 1)
 
-        # NEW: Use FileButtonPanel instead of QTreeWidget
+        # Use FileButtonPanel instead of QTreeWidget
         self.file_panel = FileButtonPanel(self.repo.file_requires_root)
         self.file_panel.file_selected.connect(self.load_file)
         splitter.addWidget(self.file_panel)
@@ -578,6 +588,14 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
         self.setStatusBar(QStatusBar())
 
+    def _on_theme_changed(self) -> None:
+        """Handle theme selection change."""
+        theme_idx = self.theme_combo.currentIndex()
+        theme_map = {0: Theme.AUTO, 1: Theme.LIGHT, 2: Theme.DARK}
+        selected_theme = theme_map.get(theme_idx, Theme.AUTO)
+        self.file_panel.set_theme(selected_theme)
+        self.qt_settings.setValue("theme", selected_theme.value)
+
     def apply_scan_preset(self) -> None:
         label = self.preset_combo.currentText()
         if label in SYSTEM_SCAN_PRESETS:
@@ -604,13 +622,7 @@ class MainWindow(QMainWindow):
 
     def populate_file_tree(self, files: List[str]) -> None:
         root = self.path_edit.text().strip() or str(Path.home() / ".config")
-        # MODIFIED: Use FileButtonPanel instead of QTreeWidget
         self.file_panel.populate_files(files, root)
-
-    def on_file_selected(self) -> None:
-        # This method is no longer used with FileButtonPanel
-        # The panel directly emits file_selected signal connected to load_file
-        pass
 
     def load_file(self, file_path: str) -> None:
         self.current_file = file_path
@@ -815,6 +827,7 @@ class MainWindow(QMainWindow):
         self.qt_settings.setValue("searchScope", self.scope_combo.currentIndex())
         self.qt_settings.setValue("scanPreset", self.preset_combo.currentIndex())
         self.qt_settings.setValue("useRoot", self.use_root_checkbox.isChecked())
+        self.qt_settings.setValue("theme", self.theme_combo.currentText().lower())
         super().closeEvent(event)
 
     def _restore_ui_state(self) -> None:
@@ -824,6 +837,8 @@ class MainWindow(QMainWindow):
         search_scope = int(self.qt_settings.value("searchScope", 0))
         scan_preset = int(self.qt_settings.value("scanPreset", 0))
         use_root = self.qt_settings.value("useRoot", True, type=bool)
+        theme_str = self.qt_settings.value("theme", "auto")
+        
         if geometry:
             self.restoreGeometry(geometry)
         if window_state:
@@ -833,6 +848,11 @@ class MainWindow(QMainWindow):
         self.scope_combo.setCurrentIndex(search_scope)
         self.preset_combo.setCurrentIndex(scan_preset)
         self.use_root_checkbox.setChecked(use_root)
+        
+        # Restore theme
+        theme_map = {"auto": 0, "light": 1, "dark": 2}
+        theme_idx = theme_map.get(theme_str.lower(), 0)
+        self.theme_combo.setCurrentIndex(theme_idx)
 
 
 def main() -> int:
