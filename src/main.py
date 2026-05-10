@@ -32,11 +32,11 @@ from PySide6.QtWidgets import (
     QSplitter,
     QStatusBar,
     QTableView,
-    QTreeWidget,
-    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
+
+from src.ui_components import FileButtonPanel
 
 CONFIG_EXTENSIONS = {".conf", ".cfg", ".ini", ".rc", ".desktop", ".list"}
 CONFIG_NAME_PATTERNS = (
@@ -490,12 +490,10 @@ class MainWindow(QMainWindow):
         splitter = QSplitter()
         outer.addWidget(splitter, 1)
 
-        self.file_tree = QTreeWidget()
-        self.file_tree.setHeaderLabels(["Config files"])
-        self.file_tree.itemSelectionChanged.connect(self.on_file_selected)
-        self.file_tree.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.file_tree.customContextMenuRequested.connect(self.show_file_context_menu)
-        splitter.addWidget(self.file_tree)
+        # NEW: Use FileButtonPanel instead of QTreeWidget
+        self.file_panel = FileButtonPanel(self.repo.file_requires_root)
+        self.file_panel.file_selected.connect(self.load_file)
+        splitter.addWidget(self.file_panel)
 
         right = QWidget()
         right_layout = QVBoxLayout(right)
@@ -606,31 +604,13 @@ class MainWindow(QMainWindow):
 
     def populate_file_tree(self, files: List[str]) -> None:
         root = self.path_edit.text().strip() or str(Path.home() / ".config")
-        self.file_tree.clear()
-        root_item = QTreeWidgetItem([root])
-        root_item.setData(0, Qt.UserRole, None)
-        self.file_tree.addTopLevelItem(root_item)
-        for file_path in files:
-            try:
-                label = os.path.relpath(file_path, root) if os.path.commonpath([root, file_path]) == root else file_path
-            except ValueError:
-                label = file_path
-            child = QTreeWidgetItem([label])
-            child.setData(0, Qt.UserRole, file_path)
-            if self.repo.file_requires_root(file_path):
-                child.setForeground(0, QColor("#b35c00"))
-                child.setToolTip(0, "Protected file: save may require root privileges")
-            root_item.addChild(child)
-        root_item.setExpanded(True)
+        # MODIFIED: Use FileButtonPanel instead of QTreeWidget
+        self.file_panel.populate_files(files, root)
 
     def on_file_selected(self) -> None:
-        items = self.file_tree.selectedItems()
-        if not items:
-            return
-        file_path = items[0].data(0, Qt.UserRole)
-        if not file_path:
-            return
-        self.load_file(file_path)
+        # This method is no longer used with FileButtonPanel
+        # The panel directly emits file_selected signal connected to load_file
+        pass
 
     def load_file(self, file_path: str) -> None:
         self.current_file = file_path
@@ -669,10 +649,12 @@ class MainWindow(QMainWindow):
     def apply_file_filter(self) -> None:
         needle = self.file_filter_edit.text().strip().lower()
         if not needle:
-            self.populate_file_tree(self.all_files)
+            root = self.path_edit.text().strip() or str(Path.home() / ".config")
+            self.file_panel.populate_files(self.all_files, root)
             return
         filtered = [p for p in self.all_files if needle in os.path.basename(p).lower() or needle in p.lower()]
-        self.populate_file_tree(filtered)
+        root = self.path_edit.text().strip() or str(Path.home() / ".config")
+        self.file_panel.populate_files(filtered, root)
 
     def get_selected_entry(self) -> Optional[SettingEntry]:
         index = self.table.currentIndex()
@@ -811,23 +793,6 @@ class MainWindow(QMainWindow):
         parts.append(entry.key)
         query = " config setting ".join([" ".join(parts[:2]), " ".join(parts[2:])]).strip()
         QDesktopServices.openUrl(QUrl(self.build_search_url(query)))
-
-    def show_file_context_menu(self, pos) -> None:
-        item = self.file_tree.itemAt(pos)
-        if not item:
-            return
-        file_path = item.data(0, Qt.UserRole)
-        if not file_path:
-            return
-        menu = QMenu(self)
-        act_load = menu.addAction("Load file")
-        act_search = menu.addAction("Search file online")
-        chosen = menu.exec(self.file_tree.viewport().mapToGlobal(pos))
-        if chosen == act_load:
-            self.load_file(file_path)
-        elif chosen == act_search:
-            self.file_label.setText(file_path)
-            self.search_current_file_online()
 
     def show_table_context_menu(self, pos) -> None:
         entry = self.get_selected_entry()
