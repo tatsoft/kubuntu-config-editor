@@ -6,7 +6,7 @@ Provides custom widgets like FileButtonPanel for grouped file display.
 from pathlib import Path
 from typing import Callable, Dict, List
 
-from PySide6.QtCore import Qt, pyqtSignal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QApplication,
@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 class FileButtonGroup(QWidget):
     """A collapsible group of file buttons organized by directory."""
 
-    file_clicked = pyqtSignal(str)  # Emits file path when button clicked
+    file_clicked = Signal(str)  # Emits file path when button clicked
 
     def __init__(self, group_name: str, files: List[str], requires_root_checker: Callable[[str], bool]):
         super().__init__()
@@ -122,7 +122,7 @@ class FileButtonPanel(QWidget):
     Files are organized by directory with collapsible groups.
     """
 
-    file_selected = pyqtSignal(str)  # Emits file path when button clicked
+    file_selected = Signal(str)  # Emits file path when button clicked
 
     def __init__(self, requires_root_checker: Callable[[str], bool]):
         super().__init__()
